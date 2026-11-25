@@ -105,6 +105,7 @@ from .utils.area_utils import REST_SWITCHED_OFF, rooms_with_area
 from .utils.ducted_utils import (
     OCCUPANT_GAIN_KW,
     coupled_ambient,
+    coupling_from_sensor,
     delivered_fraction,
     internal_gain_kw,
     is_ducted,
@@ -449,7 +450,16 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             ambient: float | None = None
             weight = float(room.get("coupling_weight") or 0.0)
             if weight > 0 and saved_outdoor is not None:
-                t_in = neighbour_temp((self.data or {}).get("rooms") or {}, area_id, room)
+                t_in = None
+                sensor_id = room.get("coupling_sensor")
+                if sensor_id:  # v3: house-side temperature + door-state ratio from the house air network
+                    st = self.hass.states.get(sensor_id)
+                    got = coupling_from_sensor(st.state if st else None, dict(st.attributes) if st else None)
+                    if got is not None:
+                        t_in, ratio = got
+                        weight = min(0.95, weight * ratio)
+                if t_in is None:
+                    t_in = neighbour_temp((self.data or {}).get("rooms") or {}, area_id, room)
                 if t_in is not None:
                     ambient = coupled_ambient(saved_outdoor, t_in, weight)
                     self.outdoor_temp_effective = ambient

@@ -136,3 +136,22 @@ def neighbour_temp(room_states: dict, area_id: str, room: dict) -> float | None:
         if isinstance(t, (int, float)) and math.isfinite(t):
             temps.append(float(t))
     return sum(temps) / len(temps) if temps else None
+
+
+def coupling_from_sensor(state: str | None, attributes: dict | None) -> tuple[float, float] | None:
+    """House-side temperature from a ``coupling_sensor`` (v3): the sensor's state is the conductance-weighted temperature
+    of what the room touches (unsensed rooms solved from the house model), its ``weight_ratio`` attribute scales the
+    room's fitted coupling_weight for the current door states (1 = all doors at their default). None if unusable."""
+    try:
+        t = float(state)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(t):
+        return None
+    try:
+        ratio = float((attributes or {}).get("weight_ratio", 1.0))
+    except (TypeError, ValueError):
+        ratio = 1.0
+    if not math.isfinite(ratio) or ratio < 0:
+        ratio = 1.0
+    return t, min(ratio, 3.0)

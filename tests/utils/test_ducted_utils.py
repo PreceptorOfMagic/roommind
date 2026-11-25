@@ -9,6 +9,7 @@ import pytest
 
 from custom_components.roommind.utils.ducted_utils import (
     coupled_ambient,
+    coupling_from_sensor,
     delivered_fraction,
     expected_share,
     internal_gain_kw,
@@ -112,3 +113,21 @@ class TestInternalGain:
 
     def test_none_without_sensors(self):
         assert internal_gain_kw(_hass({}), {}) is None
+
+
+class TestCouplingFromSensor:
+    def test_reads_state_and_ratio(self):
+        assert coupling_from_sensor("24.5", {"weight_ratio": 0.4}) == (24.5, 0.4)
+
+    def test_ratio_defaults_to_one(self):
+        assert coupling_from_sensor("23", {}) == (23.0, 1.0)
+        assert coupling_from_sensor("23", None) == (23.0, 1.0)
+        assert coupling_from_sensor("23", {"weight_ratio": "bad"}) == (23.0, 1.0)
+        assert coupling_from_sensor("23", {"weight_ratio": -2}) == (23.0, 1.0)
+
+    def test_ratio_capped(self):
+        assert coupling_from_sensor("23", {"weight_ratio": 10})[1] == 3.0
+
+    def test_unusable_state(self):
+        for st in (None, "unknown", "unavailable", "", "nan"):
+            assert coupling_from_sensor(st, {}) is None
