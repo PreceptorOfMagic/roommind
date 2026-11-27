@@ -32,6 +32,9 @@ class CompressorGroupConfig:
     conflict_resolution: str = "heating_priority"
     action_script: str = ""
     enforce_uniform_mode: bool = False
+    # Ducted fork: master mode when the group is idle ("" = off). "fan_only" keeps the fan moving air
+    # (user 2026-11-27: fan power doesn't matter, still humid air felt hot with the unit off).
+    idle_mode: str = ""
 
 
 @dataclass
@@ -71,6 +74,7 @@ class CompressorGroupManager:
                 conflict_resolution=g.get("conflict_resolution", DEFAULT_CONFLICT_RESOLUTION),
                 action_script=g.get("action_script", ""),
                 enforce_uniform_mode=g.get("enforce_uniform_mode", False),
+                idle_mode=g.get("idle_mode", ""),
             )
             for eid in g.get("members", []):
                 new_entity_map[eid] = gid

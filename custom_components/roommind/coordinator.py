@@ -3205,12 +3205,14 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 return True
         return False
 
-    def _resolve_master_hvac_mode(self, master_entity: str, action: str) -> str | None:
+    def _resolve_master_hvac_mode(self, master_entity: str, action: str, idle_mode: str = "") -> str | None:
         """Map action to supported hvac_mode for master entity. Returns None if unsupported."""
         state = self.hass.states.get(master_entity)
         if state is None or state.state in ("unavailable", "unknown"):
             return None
         supported = state.attributes.get("hvac_modes", [])
+        if action == "idle" and idle_mode and idle_mode in supported:
+            return idle_mode  # ducted fork: e.g. keep the fan running instead of switching the unit off
         if action == "idle":
             if "off" in supported:
                 return "off"
@@ -3434,7 +3436,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     if not self._compressor_manager.check_master_can_switch(gid, new_action):
                         continue
 
-                    resolved_mode = self._resolve_master_hvac_mode(group.master_entity, new_action)
+                    resolved_mode = self._resolve_master_hvac_mode(group.master_entity, new_action, group.idle_mode)
 
                     # Skip when mode is unsupported
                     if resolved_mode is None:

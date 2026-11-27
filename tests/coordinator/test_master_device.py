@@ -2829,3 +2829,38 @@ async def test_a_woken_zone_of_a_room_is_not_marked(hass, mock_config_entry):
 
     assert _fan_only_wakes(hass) == ["climate.zone_b"]
     assert coordinator._woken_zones == {}
+
+
+class TestIdleModeFanOnly:
+    """Ducted fork: a group's idle_mode keeps the master's fan running instead of switching it off."""
+
+    async def _run(self, hass, mock_config_entry, idle_mode, hvac_modes):
+        room = _room_with_device("living_room_abc12345", "climate.living_trv", comfort_temp=20.0, eco_temp=17.0)
+        store = _make_store_mock({"living_room_abc12345": room})
+        group = {"id": "g1", "name": "G1", "members": ["climate.living_trv"], "master_entity": "climate.boiler"}
+        if idle_mode is not None:
+            group["idle_mode"] = idle_mode
+        store.get_settings.return_value = {"climate_control_active": True, "compressor_groups": [group]}
+        master_state = _make_master_state("heat", hvac_modes=hvac_modes)
+        base_get = make_mock_states_get(temp="22.0")
+        hass.states.get = MagicMock(side_effect=lambda eid: master_state if eid == "climate.boiler" else base_get(eid))
+        hass.services.async_call = AsyncMock()
+        hass.data = {"roommind": {"store": store}}
+        coordinator = _create_coordinator(hass, mock_config_entry)
+        await coordinator._async_update_data()
+        return [
+            c.args[2]["hvac_mode"]
+            for c in hass.services.async_call.call_args_list
+            if len(c.args) >= 3 and c.args[0] == "climate" and c.args[1] == "set_hvac_mode"
+            and c.args[2].get("entity_id") == "climate.boiler"
+        ]
+
+    @pytest.mark.asyncio
+    async def test_idle_goes_to_fan_only(self, hass, mock_config_entry):
+        modes = await self._run(hass, mock_config_entry, "fan_only", ["off", "heat", "cool", "fan_only"])
+        assert modes and modes[-1] == "fan_only"
+
+    @pytest.mark.asyncio
+    async def test_idle_off_without_option_or_support(self, hass, mock_config_entry):
+        assert (await self._run(hass, mock_config_entry, None, ["off", "heat", "cool", "fan_only"]))[-1] == "off"
+        assert (await self._run(hass, mock_config_entry, "fan_only", ["off", "heat", "cool"]))[-1] == "off"
